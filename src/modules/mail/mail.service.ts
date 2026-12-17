@@ -1,13 +1,26 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { Injectable, Logger } from '@nestjs/common';
 import { createTransport, type Transporter } from 'nodemailer';
 import { appConfig } from '../../config/app.config';
 import { mailConfig } from '../../config/mail.config';
+import { renderVerificationCodeEmail } from './templates/verification-code.template';
+
+const LOGO_CID = 'gifello-logo';
+const LOGO_PATH = join(process.cwd(), 'assets', 'email', 'gifello-logo.jpg');
+
+export type MailAttachment = {
+  filename: string;
+  path: string;
+  cid: string;
+};
 
 export type MailMessage = {
   to: string;
   subject: string;
   text: string;
   html?: string;
+  attachments?: MailAttachment[];
 };
 
 @Injectable()
@@ -49,6 +62,7 @@ export class MailService {
         subject: message.subject,
         text: message.text,
         html: message.html,
+        attachments: message.attachments,
       });
       return true;
     } catch (error) {
@@ -73,12 +87,19 @@ export class MailService {
       ? 'Şifreni sıfırlamak için aşağıdaki kodu uygulamaya gir.'
       : 'E-posta adresini doğrulamak için aşağıdaki kodu uygulamaya gir.';
     const text = `${intro}\n\nKod: ${code}\n\nKod ${ttlLabel} geçerlidir. Bu isteği sen yapmadıysan bu e-postayı yok sayabilirsin.`;
-    const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#222">
-<p>${intro}</p>
-<p style="font-size:28px;font-weight:bold;letter-spacing:6px">${code}</p>
-<p>Kod ${ttlLabel} geçerlidir. Bu isteği sen yapmadıysan bu e-postayı yok sayabilirsin.</p>
-</div>`;
+    // The logo is embedded (CID) so it shows without "load images" prompts.
+    const hasLogo = existsSync(LOGO_PATH);
+    const html = renderVerificationCodeEmail({
+      title: isReset ? 'Şifre sıfırlama kodun' : 'E-posta doğrulama kodun',
+      intro,
+      code,
+      ttlLabel,
+      logoSrc: hasLogo ? `cid:${LOGO_CID}` : undefined,
+    });
+    const attachments = hasLogo
+      ? [{ filename: 'gifello-logo.jpg', path: LOGO_PATH, cid: LOGO_CID }]
+      : undefined;
 
-    return this.send({ to, subject, text, html });
+    return this.send({ to, subject, text, html, attachments });
   }
 }
