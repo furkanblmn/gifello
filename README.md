@@ -61,7 +61,7 @@ Copy `.env.example` to `.env`. Besides the database and JWT values:
 
 | Variable | Purpose |
 | --- | --- |
-| `PUBLIC_BASE_URL` | Public origin used to build media URLs (e.g. `https://api.gifello.app`). **Required in production.** |
+| `PUBLIC_BASE_URL` | Public origin used to build media URLs. Defaults to `https://gifello.app` when `NODE_ENV=production`, else `http://localhost:<PORT>`. |
 | `STORAGE_DRIVER` | `local` (server disk). S3 can be added later as another driver behind `STORAGE_DRIVER`. |
 | `UPLOADS_DIR` | Folder for uploaded files (default `uploads`, git-ignored). Served at `/uploads/...`. |
 | `MEDIA_MAX_FILE_MB` | Upload size limit per file (default 100). |
