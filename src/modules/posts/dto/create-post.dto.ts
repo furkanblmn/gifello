@@ -1,9 +1,10 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { PostType, PostVisibility } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  Matches,
   IsBoolean,
   IsEnum,
   IsOptional,
@@ -23,14 +24,50 @@ export class CreatePostDto {
   @IsEnum(PostType)
   type?: PostType;
 
-  @ApiProperty({
-    example: 'Bugun ofiste olanlari anlatsam olay olur.',
+  @ApiPropertyOptional({
+    example: 'Bugun ofiste olanlari anlatsam olay olur. #ofis',
     description:
-      'Required for gossip cauldron posts. Optional for standard posts.',
+      'Required for gossip cauldron posts. Optional for standard/video posts that include media. #hashtags in the caption are added to tags.',
   })
+  @IsOptional()
   @IsString()
   @MaxLength(5000)
-  caption!: string;
+  caption?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    example: ['yaz', 'tatil'],
+    description:
+      'Hashtags without "#". Merged with hashtags found in the caption.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  @Matches(/^#?[\p{L}\p{N}_]+$/u, {
+    each: true,
+    message: 'Tags may contain letters, numbers and underscores only.',
+  })
+  tags?: string[];
+
+  @ApiPropertyOptional({
+    example: 'Summer Vibes',
+    description: 'Video posts: background music title.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(191)
+  musicTitle?: string;
+
+  @ApiPropertyOptional({
+    example: 'Original audio - alice',
+    description: 'Video posts: music source/artist label.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(191)
+  musicSource?: string;
 
   @ApiPropertyOptional({
     enum: PostVisibility,
@@ -59,7 +96,7 @@ export class CreatePostDto {
   @ApiPropertyOptional({
     type: [CreatePostMediaDto],
     description:
-      'Allowed only for standard posts. Gossip cauldron posts must not include media.',
+      'Upload files with POST /v1/media/upload first. Gossip cauldron posts must not include media; VIDEO posts need exactly one VIDEO item.',
   })
   @IsOptional()
   @IsArray()

@@ -55,6 +55,18 @@ enum PostVisibility {
 enum PostType {
   STANDARD
   GOSSIP_CAULDRON
+  VIDEO
+}
+
+enum SharedContentType {
+  STORY
+  POST
+  VIDEO
+}
+
+enum DevicePlatform {
+  IOS
+  ANDROID
 }
 
 enum PostMediaType {
@@ -78,6 +90,9 @@ enum MessageType {
   IMAGE
   VIDEO
   AUDIO
+  FILE
+  LOCATION
+  SHARE
   SYSTEM
 }
 
@@ -120,65 +135,70 @@ enum ModerationActionType {
 }
 
 model User {
-  id                 Int                 @id @default(autoincrement())
-  email              String              @unique
-  username           String              @unique
-  phoneNumber        String?             @unique @map("phone_number")
-  passwordHash       String?             @map("password_hash")
-  displayName        String?             @map("display_name")
-  firstName          String?             @map("first_name")
-  lastName           String?             @map("last_name")
-  bio                String?             @db.Text
-  website            String?
-  avatarUrl          String?             @map("avatar_url")
-  coverUrl           String?             @map("cover_url")
-  birthDate          DateTime?           @map("birth_date")
-  gender             Gender?
-  countryCode        String?             @map("country_code")
-  latitude           Decimal?            @db.Decimal(10, 7)
-  longitude          Decimal?            @db.Decimal(10, 7)
-  locationUpdatedAt  DateTime?           @map("location_updated_at")
-  role               UserRole            @default(USER)
-  status             UserStatus          @default(ACTIVE)
-  isPrivate          Boolean             @default(false) @map("is_private")
-  emailVerifiedAt    DateTime?           @map("email_verified_at")
-  phoneVerifiedAt    DateTime?           @map("phone_verified_at")
-  lastLoginAt        DateTime?           @map("last_login_at")
-  lastSeenAt         DateTime?           @map("last_seen_at")
-  deletedAt          DateTime?           @map("deleted_at")
-  followersCount     Int                 @default(0) @map("followers_count")
-  followingCount     Int                 @default(0) @map("following_count")
-  postsCount         Int                 @default(0) @map("posts_count")
-  createdAt          DateTime            @default(now()) @map("created_at")
-  updatedAt          DateTime            @updatedAt @map("updated_at")
+  id                Int        @id @default(autoincrement())
+  email             String     @unique
+  username          String     @unique
+  phoneNumber       String?    @unique @map("phone_number")
+  passwordHash      String?    @map("password_hash")
+  displayName       String?    @map("display_name")
+  firstName         String?    @map("first_name")
+  lastName          String?    @map("last_name")
+  bio               String?    @db.Text
+  website           String?
+  avatarUrl         String?    @map("avatar_url") @db.VarChar(2048)
+  coverUrl          String?    @map("cover_url") @db.VarChar(2048)
+  birthDate         DateTime?  @map("birth_date")
+  gender            Gender?
+  countryCode       String?    @map("country_code")
+  latitude          Decimal?   @db.Decimal(10, 7)
+  longitude         Decimal?   @db.Decimal(10, 7)
+  locationUpdatedAt DateTime?  @map("location_updated_at")
+  role              UserRole   @default(USER)
+  status            UserStatus @default(ACTIVE)
+  isPrivate         Boolean    @default(false) @map("is_private")
+  isVerified        Boolean    @default(false) @map("is_verified")
+  emailVerifiedAt   DateTime?  @map("email_verified_at")
+  phoneVerifiedAt   DateTime?  @map("phone_verified_at")
+  lastLoginAt       DateTime?  @map("last_login_at")
+  lastSeenAt        DateTime?  @map("last_seen_at")
+  deletedAt         DateTime?  @map("deleted_at")
+  followersCount    Int        @default(0) @map("followers_count")
+  followingCount    Int        @default(0) @map("following_count")
+  postsCount        Int        @default(0) @map("posts_count")
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @updatedAt @map("updated_at")
 
-  posts              Post[]
-  sessions           Session[]
-  verificationTokens VerificationToken[]
-  authAccounts       UserAuthAccount[]
-  following          Follow[]            @relation("follower_rel")
-  followers          Follow[]            @relation("following_rel")
-  sentFollowRequests FollowRequest[]     @relation("follow_requester_rel")
-  receivedFollowRequests FollowRequest[] @relation("follow_target_rel")
-  postLikes          PostLike[]
-  savedPosts         SavedPost[]
-  comments           Comment[]
-  commentLikes       CommentLike[]
-  createdMentions    Mention[]           @relation("mention_actor_rel")
-  receivedMentions   Mention[]           @relation("mention_target_user_rel")
-  notificationPreference NotificationPreference?
-  receivedNotifications Notification[]   @relation("notification_recipient_rel")
-  actorNotifications Notification[]      @relation("notification_actor_rel")
-  createdConversations Conversation[]    @relation("conversation_creator_rel")
+  posts                    Post[]
+  sessions                 Session[]
+  verificationTokens       VerificationToken[]
+  authAccounts             UserAuthAccount[]
+  following                Follow[]                  @relation("follower_rel")
+  followers                Follow[]                  @relation("following_rel")
+  sentFollowRequests       FollowRequest[]           @relation("follow_requester_rel")
+  receivedFollowRequests   FollowRequest[]           @relation("follow_target_rel")
+  postLikes                PostLike[]
+  savedPosts               SavedPost[]
+  comments                 Comment[]
+  commentLikes             CommentLike[]
+  createdMentions          Mention[]                 @relation("mention_actor_rel")
+  receivedMentions         Mention[]                 @relation("mention_target_user_rel")
+  notificationPreference   NotificationPreference?
+  receivedNotifications    Notification[]            @relation("notification_recipient_rel")
+  actorNotifications       Notification[]            @relation("notification_actor_rel")
+  createdConversations     Conversation[]            @relation("conversation_creator_rel")
   conversationParticipants ConversationParticipant[]
-  sentMessages       Message[]           @relation("message_sender_rel")
-  messageReads       MessageRead[]
-  submittedReports   Report[]            @relation("reporter_rel")
-  reportTargets      ReportTarget[]      @relation("report_target_user_rel")
-  moderationTargets  ModerationAction[]  @relation("moderation_target_user_rel")
-  moderationActions  ModerationAction[]  @relation("moderator_user_rel")
-  blockedUsers       UserBlock[]         @relation("blocker_rel")
-  blockedByUsers     UserBlock[]         @relation("blocked_rel")
+  sentMessages             Message[]                 @relation("message_sender_rel")
+  messageReads             MessageRead[]
+  submittedReports         Report[]                  @relation("reporter_rel")
+  reportTargets            ReportTarget[]            @relation("report_target_user_rel")
+  moderationTargets        ModerationAction[]        @relation("moderation_target_user_rel")
+  moderationActions        ModerationAction[]        @relation("moderator_user_rel")
+  blockedUsers             UserBlock[]               @relation("blocker_rel")
+  blockedByUsers           UserBlock[]               @relation("blocked_rel")
+  stories                  Story[]
+  storyViews               StoryView[]
+  highlights               Highlight[]
+  deviceTokens             DeviceToken[]
 
   @@index([status], map: "users_status_idx")
   @@index([createdAt], map: "users_created_at_idx")
@@ -197,21 +217,24 @@ model Post {
   commentsCount    Int            @default(0) @map("comments_count")
   savesCount       Int            @default(0) @map("saves_count")
   mediaCount       Int            @default(0) @map("media_count")
+  viewsCount       Int            @default(0) @map("views_count")
+  musicTitle       String?        @map("music_title")
+  musicSource      String?        @map("music_source")
   publishedAt      DateTime?      @map("published_at")
   archivedAt       DateTime?      @map("archived_at")
   deletedAt        DateTime?      @map("deleted_at")
   createdAt        DateTime       @default(now()) @map("created_at")
   updatedAt        DateTime       @updatedAt @map("updated_at")
 
-  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  mediaItems       PostMedia[]
-  likes            PostLike[]
-  saves            SavedPost[]
-  comments         Comment[]
-  hashtags         PostHashtag[]
-  mentions         Mention[]      @relation("mention_post_rel")
-  notifications    Notification[] @relation("notification_post_rel")
-  reportTargets    ReportTarget[] @relation("report_target_post_rel")
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mediaItems        PostMedia[]
+  likes             PostLike[]
+  saves             SavedPost[]
+  comments          Comment[]
+  hashtags          PostHashtag[]
+  mentions          Mention[]          @relation("mention_post_rel")
+  notifications     Notification[]     @relation("notification_post_rel")
+  reportTargets     ReportTarget[]     @relation("report_target_post_rel")
   moderationActions ModerationAction[] @relation("moderation_target_post_rel")
 
   @@index([userId], map: "posts_user_id_idx")
@@ -237,18 +260,18 @@ model AppSetting {
 }
 
 model Session {
-  id            Int            @id @default(autoincrement())
-  userId        Int            @map("user_id")
-  deviceId      String?        @map("device_id")
-  deviceName    String?        @map("device_name")
-  platform      String?        @map("platform")
-  ipAddress     String?        @map("ip_address")
-  userAgent     String?        @map("user_agent")
-  lastUsedAt    DateTime?      @map("last_used_at")
-  expiresAt     DateTime       @map("expires_at")
-  revokedAt     DateTime?      @map("revoked_at")
-  createdAt     DateTime       @default(now()) @map("created_at")
-  updatedAt     DateTime       @updatedAt @map("updated_at")
+  id         Int       @id @default(autoincrement())
+  userId     Int       @map("user_id")
+  deviceId   String?   @map("device_id")
+  deviceName String?   @map("device_name")
+  platform   String?   @map("platform")
+  ipAddress  String?   @map("ip_address")
+  userAgent  String?   @map("user_agent")
+  lastUsedAt DateTime? @map("last_used_at")
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
 
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   refreshTokens RefreshToken[]
@@ -260,18 +283,18 @@ model Session {
 }
 
 model RefreshToken {
-  id                Int            @id @default(autoincrement())
-  sessionId         Int            @map("session_id")
-  tokenHash         String         @unique @map("token_hash")
-  expiresAt         DateTime       @map("expires_at")
-  revokedAt         DateTime?      @map("revoked_at")
-  replacedByTokenId Int?           @map("replaced_by_token_id")
-  createdAt         DateTime       @default(now()) @map("created_at")
-  updatedAt         DateTime       @updatedAt @map("updated_at")
+  id                Int       @id @default(autoincrement())
+  sessionId         Int       @map("session_id")
+  tokenHash         String    @unique @map("token_hash")
+  expiresAt         DateTime  @map("expires_at")
+  revokedAt         DateTime? @map("revoked_at")
+  replacedByTokenId Int?      @map("replaced_by_token_id")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
 
-  session           Session        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  replacedByToken   RefreshToken?  @relation("refresh_token_replacements", fields: [replacedByTokenId], references: [id], onDelete: SetNull)
-  replacedTokens    RefreshToken[] @relation("refresh_token_replacements")
+  session         Session        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  replacedByToken RefreshToken?  @relation("refresh_token_replacements", fields: [replacedByTokenId], references: [id], onDelete: SetNull)
+  replacedTokens  RefreshToken[] @relation("refresh_token_replacements")
 
   @@index([sessionId], map: "refresh_tokens_session_id_idx")
   @@index([expiresAt], map: "refresh_tokens_expires_at_idx")
@@ -288,10 +311,11 @@ model VerificationToken {
   targetValue String?               @map("target_value")
   expiresAt   DateTime              @map("expires_at")
   usedAt      DateTime?             @map("used_at")
+  attempts    Int                   @default(0)
   createdAt   DateTime              @default(now()) @map("created_at")
   updatedAt   DateTime              @updatedAt @map("updated_at")
 
-  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, type], map: "verification_tokens_user_id_type_idx")
   @@index([expiresAt], map: "verification_tokens_expires_at_idx")
@@ -307,7 +331,7 @@ model UserAuthAccount {
   createdAt      DateTime     @default(now()) @map("created_at")
   updatedAt      DateTime     @updatedAt @map("updated_at")
 
-  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerUserId], map: "user_auth_accounts_provider_provider_user_id_key")
   @@index([userId], map: "user_auth_accounts_user_id_idx")
@@ -320,8 +344,8 @@ model Follow {
   followingUserId Int      @map("following_user_id")
   createdAt       DateTime @default(now()) @map("created_at")
 
-  follower        User     @relation("follower_rel", fields: [followerUserId], references: [id], onDelete: Cascade)
-  following       User     @relation("following_rel", fields: [followingUserId], references: [id], onDelete: Cascade)
+  follower  User @relation("follower_rel", fields: [followerUserId], references: [id], onDelete: Cascade)
+  following User @relation("following_rel", fields: [followingUserId], references: [id], onDelete: Cascade)
 
   @@unique([followerUserId, followingUserId], map: "follows_follower_user_id_following_user_id_key")
   @@index([followerUserId], map: "follows_follower_user_id_idx")
@@ -339,9 +363,9 @@ model FollowRequest {
   createdAt       DateTime            @default(now()) @map("created_at")
   updatedAt       DateTime            @updatedAt @map("updated_at")
 
-  requester       User                @relation("follow_requester_rel", fields: [requesterUserId], references: [id], onDelete: Cascade)
-  target          User                @relation("follow_target_rel", fields: [targetUserId], references: [id], onDelete: Cascade)
-  notifications   Notification[]
+  requester     User           @relation("follow_requester_rel", fields: [requesterUserId], references: [id], onDelete: Cascade)
+  target        User           @relation("follow_target_rel", fields: [targetUserId], references: [id], onDelete: Cascade)
+  notifications Notification[]
 
   @@unique([requesterUserId, targetUserId], map: "follow_requests_requester_user_id_target_user_id_key")
   @@index([requesterUserId], map: "follow_requests_requester_user_id_idx")
@@ -357,8 +381,8 @@ model PostMedia {
   postId        Int           @map("post_id")
   mediaType     PostMediaType @map("media_type")
   storageKey    String        @map("storage_key")
-  mediaUrl      String        @map("media_url")
-  thumbnailUrl  String?       @map("thumbnail_url")
+  mediaUrl      String        @map("media_url") @db.VarChar(2048)
+  thumbnailUrl  String?       @map("thumbnail_url") @db.VarChar(2048)
   mimeType      String?       @map("mime_type")
   width         Int?
   height        Int?
@@ -368,7 +392,7 @@ model PostMedia {
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")
 
-  post          Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@unique([postId, sortOrder], map: "post_media_post_id_sort_order_key")
   @@index([postId], map: "post_media_post_id_idx")
@@ -382,8 +406,8 @@ model PostLike {
   userId    Int      @map("user_id")
   createdAt DateTime @default(now()) @map("created_at")
 
-  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([postId, userId], map: "post_likes_post_id_user_id_key")
   @@index([postId], map: "post_likes_post_id_idx")
@@ -399,8 +423,8 @@ model SavedPost {
   postId    Int      @map("post_id")
   createdAt DateTime @default(now()) @map("created_at")
 
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@unique([userId, postId], map: "saved_posts_user_id_post_id_key")
   @@index([userId], map: "saved_posts_user_id_idx")
@@ -410,25 +434,25 @@ model SavedPost {
 }
 
 model Comment {
-  id              Int           @id @default(autoincrement())
-  postId          Int           @map("post_id")
-  userId          Int           @map("user_id")
-  parentCommentId Int?          @map("parent_comment_id")
-  body            String        @db.Text
-  repliesCount    Int           @default(0) @map("replies_count")
-  likesCount      Int           @default(0) @map("likes_count")
-  deletedAt       DateTime?     @map("deleted_at")
-  createdAt       DateTime      @default(now()) @map("created_at")
-  updatedAt       DateTime      @updatedAt @map("updated_at")
+  id              Int       @id @default(autoincrement())
+  postId          Int       @map("post_id")
+  userId          Int       @map("user_id")
+  parentCommentId Int?      @map("parent_comment_id")
+  body            String    @db.Text
+  repliesCount    Int       @default(0) @map("replies_count")
+  likesCount      Int       @default(0) @map("likes_count")
+  deletedAt       DateTime? @map("deleted_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
 
-  post            Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
-  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  parentComment   Comment?      @relation("comment_replies", fields: [parentCommentId], references: [id], onDelete: SetNull)
-  replies         Comment[]     @relation("comment_replies")
-  likes           CommentLike[]
-  mentions        Mention[]     @relation("mention_comment_rel")
-  notifications   Notification[] @relation("notification_comment_rel")
-  reportTargets   ReportTarget[] @relation("report_target_comment_rel")
+  post              Post               @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parentComment     Comment?           @relation("comment_replies", fields: [parentCommentId], references: [id], onDelete: SetNull)
+  replies           Comment[]          @relation("comment_replies")
+  likes             CommentLike[]
+  mentions          Mention[]          @relation("mention_comment_rel")
+  notifications     Notification[]     @relation("notification_comment_rel")
+  reportTargets     ReportTarget[]     @relation("report_target_comment_rel")
   moderationActions ModerationAction[] @relation("moderation_target_comment_rel")
 
   @@index([postId], map: "comments_post_id_idx")
@@ -446,8 +470,8 @@ model CommentLike {
   userId    Int      @map("user_id")
   createdAt DateTime @default(now()) @map("created_at")
 
-  comment   Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comment Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([commentId, userId], map: "comment_likes_comment_id_user_id_key")
   @@index([commentId], map: "comment_likes_comment_id_idx")
@@ -457,14 +481,14 @@ model CommentLike {
 }
 
 model Hashtag {
-  id            Int           @id @default(autoincrement())
-  tag           String        @unique
-  normalizedTag String        @unique @map("normalized_tag")
-  postsCount    Int           @default(0) @map("posts_count")
-  createdAt     DateTime      @default(now()) @map("created_at")
-  updatedAt     DateTime      @updatedAt @map("updated_at")
+  id            Int      @id @default(autoincrement())
+  tag           String   @unique
+  normalizedTag String   @unique @map("normalized_tag")
+  postsCount    Int      @default(0) @map("posts_count")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
 
-  posts         PostHashtag[]
+  posts PostHashtag[]
 
   @@index([postsCount], map: "hashtags_posts_count_idx")
   @@index([createdAt], map: "hashtags_created_at_idx")
@@ -477,8 +501,8 @@ model PostHashtag {
   hashtagId Int      @map("hashtag_id")
   createdAt DateTime @default(now()) @map("created_at")
 
-  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
-  hashtag   Hashtag  @relation(fields: [hashtagId], references: [id], onDelete: Cascade)
+  post    Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  hashtag Hashtag @relation(fields: [hashtagId], references: [id], onDelete: Cascade)
 
   @@unique([postId, hashtagId], map: "post_hashtags_post_id_hashtag_id_key")
   @@index([postId], map: "post_hashtags_post_id_idx")
@@ -496,10 +520,10 @@ model Mention {
   commentId       Int?              @map("comment_id")
   createdAt       DateTime          @default(now()) @map("created_at")
 
-  mentionedUser   User              @relation("mention_target_user_rel", fields: [mentionedUserId], references: [id], onDelete: Cascade)
-  actorUser       User              @relation("mention_actor_rel", fields: [actorUserId], references: [id], onDelete: Cascade)
-  post            Post?             @relation("mention_post_rel", fields: [postId], references: [id], onDelete: Cascade)
-  comment         Comment?          @relation("mention_comment_rel", fields: [commentId], references: [id], onDelete: Cascade)
+  mentionedUser User     @relation("mention_target_user_rel", fields: [mentionedUserId], references: [id], onDelete: Cascade)
+  actorUser     User     @relation("mention_actor_rel", fields: [actorUserId], references: [id], onDelete: Cascade)
+  post          Post?    @relation("mention_post_rel", fields: [postId], references: [id], onDelete: Cascade)
+  comment       Comment? @relation("mention_comment_rel", fields: [commentId], references: [id], onDelete: Cascade)
 
   @@index([mentionedUserId], map: "mentions_mentioned_user_id_idx")
   @@index([actorUserId], map: "mentions_actor_user_id_idx")
@@ -511,19 +535,19 @@ model Mention {
 }
 
 model NotificationPreference {
-  id                           Int      @id @default(autoincrement())
-  userId                       Int      @unique @map("user_id")
-  pushEnabled                  Boolean  @default(true) @map("push_enabled")
-  emailEnabled                 Boolean  @default(true) @map("email_enabled")
-  followNotificationsEnabled   Boolean  @default(true) @map("follow_notifications_enabled")
-  likeNotificationsEnabled     Boolean  @default(true) @map("like_notifications_enabled")
-  commentNotificationsEnabled  Boolean  @default(true) @map("comment_notifications_enabled")
-  mentionNotificationsEnabled  Boolean  @default(true) @map("mention_notifications_enabled")
-  messageNotificationsEnabled  Boolean  @default(true) @map("message_notifications_enabled")
-  createdAt                    DateTime @default(now()) @map("created_at")
-  updatedAt                    DateTime @updatedAt @map("updated_at")
+  id                          Int      @id @default(autoincrement())
+  userId                      Int      @unique @map("user_id")
+  pushEnabled                 Boolean  @default(true) @map("push_enabled")
+  emailEnabled                Boolean  @default(true) @map("email_enabled")
+  followNotificationsEnabled  Boolean  @default(true) @map("follow_notifications_enabled")
+  likeNotificationsEnabled    Boolean  @default(true) @map("like_notifications_enabled")
+  commentNotificationsEnabled Boolean  @default(true) @map("comment_notifications_enabled")
+  mentionNotificationsEnabled Boolean  @default(true) @map("mention_notifications_enabled")
+  messageNotificationsEnabled Boolean  @default(true) @map("message_notifications_enabled")
+  createdAt                   DateTime @default(now()) @map("created_at")
+  updatedAt                   DateTime @updatedAt @map("updated_at")
 
-  user                         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("notification_preferences")
 }
@@ -545,13 +569,13 @@ model Notification {
   createdAt       DateTime         @default(now()) @map("created_at")
   updatedAt       DateTime         @updatedAt @map("updated_at")
 
-  recipientUser   User             @relation("notification_recipient_rel", fields: [recipientUserId], references: [id], onDelete: Cascade)
-  actorUser       User?            @relation("notification_actor_rel", fields: [actorUserId], references: [id], onDelete: SetNull)
-  post            Post?            @relation("notification_post_rel", fields: [postId], references: [id], onDelete: SetNull)
-  comment         Comment?         @relation("notification_comment_rel", fields: [commentId], references: [id], onDelete: SetNull)
-  message         Message?         @relation("notification_message_rel", fields: [messageId], references: [id], onDelete: SetNull)
-  followRequest   FollowRequest?   @relation(fields: [followRequestId], references: [id], onDelete: SetNull)
-  report          Report?          @relation(fields: [reportId], references: [id], onDelete: SetNull)
+  recipientUser User           @relation("notification_recipient_rel", fields: [recipientUserId], references: [id], onDelete: Cascade)
+  actorUser     User?          @relation("notification_actor_rel", fields: [actorUserId], references: [id], onDelete: SetNull)
+  post          Post?          @relation("notification_post_rel", fields: [postId], references: [id], onDelete: SetNull)
+  comment       Comment?       @relation("notification_comment_rel", fields: [commentId], references: [id], onDelete: SetNull)
+  message       Message?       @relation("notification_message_rel", fields: [messageId], references: [id], onDelete: SetNull)
+  followRequest FollowRequest? @relation(fields: [followRequestId], references: [id], onDelete: SetNull)
+  report        Report?        @relation(fields: [reportId], references: [id], onDelete: SetNull)
 
   @@index([recipientUserId], map: "notifications_recipient_user_id_idx")
   @@index([actorUserId], map: "notifications_actor_user_id_idx")
@@ -563,19 +587,19 @@ model Notification {
 }
 
 model Conversation {
-  id                Int                  @id @default(autoincrement())
-  conversationType  ConversationType     @map("conversation_type")
-  title             String?
-  createdByUserId   Int?                 @map("created_by_user_id")
-  lastMessageId     Int?                 @unique @map("last_message_id")
-  lastMessageAt     DateTime?            @map("last_message_at")
-  createdAt         DateTime             @default(now()) @map("created_at")
-  updatedAt         DateTime             @updatedAt @map("updated_at")
+  id               Int              @id @default(autoincrement())
+  conversationType ConversationType @map("conversation_type")
+  title            String?
+  createdByUserId  Int?             @map("created_by_user_id")
+  lastMessageId    Int?             @unique @map("last_message_id")
+  lastMessageAt    DateTime?        @map("last_message_at")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
 
-  createdByUser     User?                @relation("conversation_creator_rel", fields: [createdByUserId], references: [id], onDelete: SetNull)
-  lastMessage       Message?             @relation("conversation_last_message_rel", fields: [lastMessageId], references: [id], onDelete: SetNull)
-  participants      ConversationParticipant[]
-  messages          Message[]            @relation("conversation_messages_rel")
+  createdByUser User?                     @relation("conversation_creator_rel", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  lastMessage   Message?                  @relation("conversation_last_message_rel", fields: [lastMessageId], references: [id], onDelete: SetNull)
+  participants  ConversationParticipant[]
+  messages      Message[]                 @relation("conversation_messages_rel")
 
   @@index([conversationType], map: "conversations_conversation_type_idx")
   @@index([createdByUserId], map: "conversations_created_by_user_id_idx")
@@ -596,9 +620,9 @@ model ConversationParticipant {
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
 
-  conversation      Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  lastReadMessage   Message?     @relation("participant_last_read_message_rel", fields: [lastReadMessageId], references: [id], onDelete: SetNull)
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastReadMessage Message?     @relation("participant_last_read_message_rel", fields: [lastReadMessageId], references: [id], onDelete: SetNull)
 
   @@unique([conversationId, userId], map: "conversation_participants_conversation_id_user_id_key")
   @@index([conversationId], map: "conversation_participants_conversation_id_idx")
@@ -609,29 +633,39 @@ model ConversationParticipant {
 }
 
 model Message {
-  id               Int          @id @default(autoincrement())
-  conversationId   Int          @map("conversation_id")
-  senderUserId     Int          @map("sender_user_id")
-  messageType      MessageType  @map("message_type")
-  body             String?      @db.Text
-  mediaUrl         String?      @map("media_url")
-  thumbnailUrl     String?      @map("thumbnail_url")
-  replyToMessageId Int?         @map("reply_to_message_id")
-  editedAt         DateTime?    @map("edited_at")
-  deletedAt        DateTime?    @map("deleted_at")
-  createdAt        DateTime     @default(now()) @map("created_at")
-  updatedAt        DateTime     @updatedAt @map("updated_at")
+  id               Int                @id @default(autoincrement())
+  conversationId   Int                @map("conversation_id")
+  senderUserId     Int                @map("sender_user_id")
+  messageType      MessageType        @map("message_type")
+  body             String?            @db.Text
+  mediaUrl         String?            @map("media_url") @db.VarChar(2048)
+  thumbnailUrl     String?            @map("thumbnail_url") @db.VarChar(2048)
+  fileName         String?            @map("file_name")
+  mimeType         String?            @map("mime_type")
+  fileSizeBytes    Int?               @map("file_size_bytes")
+  durationMs       Int?               @map("duration_ms")
+  latitude         Decimal?           @db.Decimal(10, 7)
+  longitude        Decimal?           @db.Decimal(10, 7)
+  locationLabel    String?            @map("location_label")
+  sharedType       SharedContentType? @map("shared_type")
+  sharedId         Int?               @map("shared_id")
+  sharedPreviewUrl String?            @map("shared_preview_url") @db.VarChar(2048)
+  replyToMessageId Int?               @map("reply_to_message_id")
+  editedAt         DateTime?          @map("edited_at")
+  deletedAt        DateTime?          @map("deleted_at")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
 
-  conversation     Conversation @relation("conversation_messages_rel", fields: [conversationId], references: [id], onDelete: Cascade)
-  senderUser       User         @relation("message_sender_rel", fields: [senderUserId], references: [id], onDelete: Cascade)
-  replyToMessage   Message?     @relation("message_replies_rel", fields: [replyToMessageId], references: [id], onDelete: SetNull)
-  replies          Message[]    @relation("message_replies_rel")
-  readReceipts     MessageRead[]
-  notifications    Notification[] @relation("notification_message_rel")
-  reportTargets    ReportTarget[] @relation("report_target_message_rel")
-  moderationActions ModerationAction[] @relation("moderation_target_message_rel")
-  conversationLastMessage Conversation? @relation("conversation_last_message_rel")
-  participantLastReadBy ConversationParticipant[] @relation("participant_last_read_message_rel")
+  conversation            Conversation              @relation("conversation_messages_rel", fields: [conversationId], references: [id], onDelete: Cascade)
+  senderUser              User                      @relation("message_sender_rel", fields: [senderUserId], references: [id], onDelete: Cascade)
+  replyToMessage          Message?                  @relation("message_replies_rel", fields: [replyToMessageId], references: [id], onDelete: SetNull)
+  replies                 Message[]                 @relation("message_replies_rel")
+  readReceipts            MessageRead[]
+  notifications           Notification[]            @relation("notification_message_rel")
+  reportTargets           ReportTarget[]            @relation("report_target_message_rel")
+  moderationActions       ModerationAction[]        @relation("moderation_target_message_rel")
+  conversationLastMessage Conversation?             @relation("conversation_last_message_rel")
+  participantLastReadBy   ConversationParticipant[] @relation("participant_last_read_message_rel")
 
   @@index([conversationId], map: "messages_conversation_id_idx")
   @@index([senderUserId], map: "messages_sender_user_id_idx")
@@ -649,8 +683,8 @@ model MessageRead {
   readAt    DateTime @map("read_at")
   createdAt DateTime @default(now()) @map("created_at")
 
-  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([messageId, userId], map: "message_reads_message_id_user_id_key")
   @@index([messageId], map: "message_reads_message_id_idx")
@@ -671,7 +705,7 @@ model ReportReason {
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
-  reports          Report[]
+  reports Report[]
 
   @@map("report_reasons")
 }
@@ -686,11 +720,11 @@ model Report {
   updatedAt      DateTime     @updatedAt @map("updated_at")
   resolvedAt     DateTime?    @map("resolved_at")
 
-  reporterUser   User         @relation("reporter_rel", fields: [reporterUserId], references: [id], onDelete: Cascade)
-  reason         ReportReason @relation(fields: [reasonId], references: [id], onDelete: Restrict)
-  targets        ReportTarget[]
+  reporterUser      User               @relation("reporter_rel", fields: [reporterUserId], references: [id], onDelete: Cascade)
+  reason            ReportReason       @relation(fields: [reasonId], references: [id], onDelete: Restrict)
+  targets           ReportTarget[]
   moderationActions ModerationAction[]
-  notifications  Notification[]
+  notifications     Notification[]
 
   @@index([reporterUserId], map: "reports_reporter_user_id_idx")
   @@index([reasonId], map: "reports_reason_id_idx")
@@ -710,11 +744,11 @@ model ReportTarget {
   targetMessageId Int?             @map("target_message_id")
   createdAt       DateTime         @default(now()) @map("created_at")
 
-  report          Report           @relation(fields: [reportId], references: [id], onDelete: Cascade)
-  targetUser      User?            @relation("report_target_user_rel", fields: [targetUserId], references: [id], onDelete: SetNull)
-  targetPost      Post?            @relation("report_target_post_rel", fields: [targetPostId], references: [id], onDelete: SetNull)
-  targetComment   Comment?         @relation("report_target_comment_rel", fields: [targetCommentId], references: [id], onDelete: SetNull)
-  targetMessage   Message?         @relation("report_target_message_rel", fields: [targetMessageId], references: [id], onDelete: SetNull)
+  report        Report   @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  targetUser    User?    @relation("report_target_user_rel", fields: [targetUserId], references: [id], onDelete: SetNull)
+  targetPost    Post?    @relation("report_target_post_rel", fields: [targetPostId], references: [id], onDelete: SetNull)
+  targetComment Comment? @relation("report_target_comment_rel", fields: [targetCommentId], references: [id], onDelete: SetNull)
+  targetMessage Message? @relation("report_target_message_rel", fields: [targetMessageId], references: [id], onDelete: SetNull)
 
   @@index([reportId], map: "report_targets_report_id_idx")
   @@index([targetType], map: "report_targets_target_type_idx")
@@ -738,12 +772,12 @@ model ModerationAction {
   notes           String?              @db.Text
   createdAt       DateTime             @default(now()) @map("created_at")
 
-  report          Report?              @relation(fields: [reportId], references: [id], onDelete: SetNull)
-  targetUser      User?                @relation("moderation_target_user_rel", fields: [targetUserId], references: [id], onDelete: SetNull)
-  targetPost      Post?                @relation("moderation_target_post_rel", fields: [targetPostId], references: [id], onDelete: SetNull)
-  targetComment   Comment?             @relation("moderation_target_comment_rel", fields: [targetCommentId], references: [id], onDelete: SetNull)
-  targetMessage   Message?             @relation("moderation_target_message_rel", fields: [targetMessageId], references: [id], onDelete: SetNull)
-  moderatorUser   User?                @relation("moderator_user_rel", fields: [moderatorUserId], references: [id], onDelete: SetNull)
+  report        Report?  @relation(fields: [reportId], references: [id], onDelete: SetNull)
+  targetUser    User?    @relation("moderation_target_user_rel", fields: [targetUserId], references: [id], onDelete: SetNull)
+  targetPost    Post?    @relation("moderation_target_post_rel", fields: [targetPostId], references: [id], onDelete: SetNull)
+  targetComment Comment? @relation("moderation_target_comment_rel", fields: [targetCommentId], references: [id], onDelete: SetNull)
+  targetMessage Message? @relation("moderation_target_message_rel", fields: [targetMessageId], references: [id], onDelete: SetNull)
+  moderatorUser User?    @relation("moderator_user_rel", fields: [moderatorUserId], references: [id], onDelete: SetNull)
 
   @@index([reportId], map: "moderation_actions_report_id_idx")
   @@index([actionType], map: "moderation_actions_action_type_idx")
@@ -759,11 +793,120 @@ model UserBlock {
   blockedUserId Int      @map("blocked_user_id")
   createdAt     DateTime @default(now()) @map("created_at")
 
-  blocker       User     @relation("blocker_rel", fields: [blockerUserId], references: [id], onDelete: Cascade)
-  blocked       User     @relation("blocked_rel", fields: [blockedUserId], references: [id], onDelete: Cascade)
+  blocker User @relation("blocker_rel", fields: [blockerUserId], references: [id], onDelete: Cascade)
+  blocked User @relation("blocked_rel", fields: [blockedUserId], references: [id], onDelete: Cascade)
 
   @@unique([blockerUserId, blockedUserId], map: "user_blocks_blocker_user_id_blocked_user_id_key")
   @@index([blockerUserId], map: "user_blocks_blocker_user_id_idx")
   @@index([blockedUserId], map: "user_blocks_blocked_user_id_idx")
   @@map("user_blocks")
+}
+
+model Story {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  expiresAt DateTime  @map("expires_at")
+  deletedAt DateTime? @map("deleted_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slides StorySlide[]
+  views  StoryView[]
+
+  @@index([userId, expiresAt], map: "stories_user_id_expires_at_idx")
+  @@index([expiresAt], map: "stories_expires_at_idx")
+  @@map("stories")
+}
+
+model StorySlide {
+  id             Int      @id @default(autoincrement())
+  storyId        Int      @map("story_id")
+  sortOrder      Int      @map("sort_order")
+  mediaUrl       String   @map("media_url") @db.VarChar(2048)
+  thumbnailUrl   String?  @map("thumbnail_url") @db.VarChar(2048)
+  isPhoto        Boolean  @default(true) @map("is_photo")
+  durationMs     Int?     @map("duration_ms")
+  texts          Json?
+  stickers       Json?
+  songTitle      String?  @map("song_title")
+  songPreviewUrl String?  @map("song_preview_url") @db.VarChar(2048)
+  songStartMs    Int?     @map("song_start_ms")
+  songEndMs      Int?     @map("song_end_ms")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  story Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  @@unique([storyId, sortOrder], map: "story_slides_story_id_sort_order_key")
+  @@index([storyId], map: "story_slides_story_id_idx")
+  @@map("story_slides")
+}
+
+model StoryView {
+  id        Int      @id @default(autoincrement())
+  storyId   Int      @map("story_id")
+  userId    Int      @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  story Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([storyId, userId], map: "story_views_story_id_user_id_key")
+  @@index([userId], map: "story_views_user_id_idx")
+  @@map("story_views")
+}
+
+model Highlight {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  name      String
+  coverUrl  String?  @map("cover_url") @db.VarChar(2048)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slides HighlightSlide[]
+
+  @@index([userId], map: "highlights_user_id_idx")
+  @@map("highlights")
+}
+
+model HighlightSlide {
+  id             Int      @id @default(autoincrement())
+  highlightId    Int      @map("highlight_id")
+  sortOrder      Int      @map("sort_order")
+  mediaUrl       String   @map("media_url") @db.VarChar(2048)
+  thumbnailUrl   String?  @map("thumbnail_url") @db.VarChar(2048)
+  isPhoto        Boolean  @default(true) @map("is_photo")
+  durationMs     Int?     @map("duration_ms")
+  texts          Json?
+  stickers       Json?
+  songTitle      String?  @map("song_title")
+  songPreviewUrl String?  @map("song_preview_url") @db.VarChar(2048)
+  songStartMs    Int?     @map("song_start_ms")
+  songEndMs      Int?     @map("song_end_ms")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  highlight Highlight @relation(fields: [highlightId], references: [id], onDelete: Cascade)
+
+  @@unique([highlightId, sortOrder], map: "highlight_slides_highlight_id_sort_order_key")
+  @@index([highlightId], map: "highlight_slides_highlight_id_idx")
+  @@map("highlight_slides")
+}
+
+model DeviceToken {
+  id         Int            @id @default(autoincrement())
+  userId     Int            @map("user_id")
+  platform   DevicePlatform
+  token      String         @unique @db.VarChar(512)
+  deviceId   String?        @map("device_id")
+  appVersion String?        @map("app_version")
+  lastSeenAt DateTime       @default(now()) @map("last_seen_at")
+  createdAt  DateTime       @default(now()) @map("created_at")
+  updatedAt  DateTime       @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "device_tokens_user_id_idx")
+  @@map("device_tokens")
 }

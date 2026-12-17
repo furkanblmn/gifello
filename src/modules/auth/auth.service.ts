@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
   UnauthorizedException,
@@ -8,6 +10,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { VerificationTokenType } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { randomInt, timingSafeEqual } from 'node:crypto';
 import type { Request } from 'express';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { jwtConfig } from '../../config/jwt.config';
@@ -18,6 +21,9 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
+import { VerifyResetCodeDto } from './dto/verify-reset-code.dto';
+import { MailService } from '../mail/mail.service';
+import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { RevokeSessionDto } from './dto/revoke-session.dto';
 import { AuthUser } from './types/auth-user.type';
 import { addDuration, durationToSeconds } from './utils/duration.util';
@@ -39,11 +45,21 @@ type BcryptModule = {
 
 const bcryptLib = bcrypt as unknown as BcryptModule;
 
+/** Code entries allowed per code before it is invalidated. */
+const MAX_CODE_ATTEMPTS = 5;
+/** Codes that may be e-mailed per account and purpose within one hour. */
+const MAX_CODES_PER_HOUR = 5;
+
+type CodeType =
+  | typeof VerificationTokenType.EMAIL_VERIFICATION
+  | typeof VerificationTokenType.PASSWORD_RESET;
+
 @Injectable()
 export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly mailService: MailService,
   ) {}
 
   getHealth() {
@@ -85,8 +101,8 @@ export class AuthService {
       dto,
       request,
     );
-    const verificationToken = await this.createVerificationToken(
-      user.id,
+    const verificationCode = await this.createAndSendCode(
+      user,
       VerificationTokenType.EMAIL_VERIFICATION,
     );
 
@@ -94,7 +110,7 @@ export class AuthService {
       user: this.toUserResponse(user),
       ...authResponse,
       emailVerificationRequired: true,
-      ...(appConfig.isProduction ? {} : { verificationToken }),
+      ...(appConfig.isProduction ? {} : { verificationCode }),
     };
   }
 
@@ -261,6 +277,9 @@ export class AuthService {
   }
 
   async logoutAll(user: AuthUser) {
+    await this.prisma.deviceToken.deleteMany({
+      where: { userId: user.userId },
+    });
     await this.prisma.session.updateMany({
       where: {
         userId: user.userId,
@@ -325,18 +344,41 @@ export class AuthService {
       throw new BadRequestException('Email is already verified.');
     }
 
-    const token = await this.createVerificationToken(
-      user.userId,
+    const code = await this.createAndSendCode(
+      existingUser,
       VerificationTokenType.EMAIL_VERIFICATION,
     );
 
     return {
       success: true,
-      ...(appConfig.isProduction ? {} : { verificationToken: token }),
+      message: 'Doğrulama kodu e-posta adresine gönderildi.',
+      ...(appConfig.isProduction ? {} : { verificationCode: code }),
     };
   }
 
   async verifyEmail(dto: VerifyEmailDto) {
+    if (dto.email) {
+      const record = await this.checkCode(
+        dto.email,
+        dto.token,
+        VerificationTokenType.EMAIL_VERIFICATION,
+      );
+      const now = new Date();
+
+      await this.prisma.$transaction([
+        this.prisma.verificationToken.update({
+          where: { id: record.id },
+          data: { usedAt: now },
+        }),
+        this.prisma.user.update({
+          where: { id: record.userId },
+          data: { emailVerifiedAt: now },
+        }),
+      ]);
+
+      return { success: true };
+    }
+
     const tokenHash = hashToken(dto.token);
     const record = await this.prisma.verificationToken.findUnique({
       where: {
@@ -379,41 +421,72 @@ export class AuthService {
       },
     });
 
-    if (!user) {
+    const message = 'Doğrulama kodu e-posta adresine gönderildi.';
+
+    // Same answer for unknown e-mails so accounts cannot be enumerated.
+    if (!user || user.deletedAt) {
       return {
         success: true,
+        message,
       };
     }
 
-    const token = await this.createVerificationToken(
-      user.id,
+    const code = await this.createAndSendCode(
+      user,
       VerificationTokenType.PASSWORD_RESET,
     );
 
     return {
       success: true,
-      ...(appConfig.isProduction ? {} : { resetToken: token }),
+      message,
+      ...(appConfig.isProduction ? {} : { resetCode: code }),
     };
   }
 
-  async resetPassword(dto: ResetPasswordDto) {
-    const tokenHash = hashToken(dto.token);
-    const record = await this.prisma.verificationToken.findUnique({
-      where: {
-        tokenHash,
-      },
-      include: {
-        user: true,
-      },
-    });
+  /**
+   * Checks the 6-digit code and exchanges it for a short-lived resetToken,
+   * so the app can show the "new password" screen after the code screen.
+   */
+  async verifyPasswordResetCode(dto: VerifyResetCodeDto) {
+    const record = await this.checkCode(
+      dto.email,
+      dto.code,
+      VerificationTokenType.PASSWORD_RESET,
+    );
+    const resetToken = await this.createVerificationToken(
+      record.userId,
+      VerificationTokenType.PASSWORD_RESET,
+    );
 
-    if (
-      !record ||
-      record.type !== VerificationTokenType.PASSWORD_RESET ||
-      record.usedAt ||
-      record.expiresAt <= new Date()
-    ) {
-      throw new UnauthorizedException('Reset token is invalid.');
+    return { success: true, resetToken };
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    let record: { id: number; userId: number };
+
+    if (dto.email) {
+      record = await this.checkCode(
+        dto.email,
+        dto.token,
+        VerificationTokenType.PASSWORD_RESET,
+      );
+    } else {
+      const found = await this.prisma.verificationToken.findUnique({
+        where: {
+          tokenHash: hashToken(dto.token),
+        },
+      });
+
+      if (
+        !found ||
+        found.type !== VerificationTokenType.PASSWORD_RESET ||
+        found.usedAt ||
+        found.expiresAt <= new Date()
+      ) {
+        throw new UnauthorizedException('Reset token is invalid.');
+      }
+
+      record = found;
     }
 
     const passwordHash = await bcryptLib.hash(
@@ -450,6 +523,10 @@ export class AuthService {
         data: {
           revokedAt: now,
         },
+      }),
+      // Signed-out phones must stop receiving this account's pushes.
+      this.prisma.deviceToken.deleteMany({
+        where: { userId: record.userId },
       }),
     ]);
 
@@ -516,6 +593,149 @@ export class AuthService {
       secret: jwtConfig.accessTokenSecret,
       expiresIn: durationToSeconds(jwtConfig.accessTokenTtl),
     });
+  }
+
+  /** Creates a 6-digit code, e-mails it and returns it (for dev responses). */
+  private async createAndSendCode(
+    user: { id: number; email: string },
+    type: CodeType,
+  ): Promise<string> {
+    const now = new Date();
+    const recentCodes = await this.prisma.verificationToken.count({
+      where: {
+        userId: user.id,
+        type,
+        // Code rows carry the e-mail; opaque reset tokens do not.
+        targetValue: { not: null },
+        createdAt: { gt: new Date(now.getTime() - 60 * 60 * 1000) },
+      },
+    });
+
+    if (recentCodes >= MAX_CODES_PER_HOUR) {
+      throw new HttpException(
+        'Çok fazla kod istendi. Lütfen bir saat sonra tekrar dene.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    // Only the newest code stays valid.
+    await this.prisma.verificationToken.updateMany({
+      where: { userId: user.id, type, usedAt: null },
+      data: { usedAt: now },
+    });
+
+    const ttl =
+      type === VerificationTokenType.EMAIL_VERIFICATION
+        ? jwtConfig.emailVerificationTtl
+        : jwtConfig.passwordResetTtl;
+    let code = '';
+
+    for (let attempt = 0; ; attempt++) {
+      code = randomInt(0, 1_000_000).toString().padStart(6, '0');
+
+      try {
+        await this.prisma.verificationToken.create({
+          data: {
+            userId: user.id,
+            type,
+            tokenHash: this.codeHash(type, user.id, code),
+            targetValue: user.email,
+            expiresAt: addDuration(now, ttl),
+          },
+        });
+        break;
+      } catch (error) {
+        // Same code issued to this account before: draw another one.
+        if (!isUniqueViolation(error) || attempt >= 5) {
+          throw error;
+        }
+      }
+    }
+
+    // Not awaited: response time must not reveal whether the account exists.
+    void this.mailService.sendVerificationCode(
+      user.email,
+      code,
+      type,
+      this.describeTtl(ttl),
+    );
+
+    return code;
+  }
+
+  /**
+   * Validates an e-mailed code without consuming it. Every check (right or
+   * wrong) atomically uses one of MAX_CODE_ATTEMPTS tries, so parallel
+   * guesses cannot exceed the limit; then the code is invalidated.
+   */
+  private async checkCode(email: string, code: string, type: CodeType) {
+    const invalid = new UnauthorizedException(
+      'Kod geçersiz veya süresi dolmuş.',
+    );
+    const user = await this.prisma.user.findUnique({
+      where: { email: email.trim().toLowerCase() },
+      select: { id: true },
+    });
+
+    if (!user || !/^\d{6}$/.test(code)) {
+      throw invalid;
+    }
+
+    const now = new Date();
+    const active = await this.prisma.verificationToken.findFirst({
+      where: {
+        userId: user.id,
+        type,
+        targetValue: { not: null },
+        usedAt: null,
+        expiresAt: { gt: now },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!active) {
+      throw invalid;
+    }
+
+    const reserved = await this.prisma.verificationToken.updateMany({
+      where: {
+        id: active.id,
+        usedAt: null,
+        attempts: { lt: MAX_CODE_ATTEMPTS },
+      },
+      data: { attempts: { increment: 1 } },
+    });
+
+    if (!reserved.count) {
+      throw invalid;
+    }
+
+    const expected = Buffer.from(active.tokenHash);
+    const actual = Buffer.from(this.codeHash(type, user.id, code));
+    const matches =
+      expected.length === actual.length && timingSafeEqual(expected, actual);
+
+    if (!matches) {
+      await this.prisma.verificationToken.updateMany({
+        where: { id: active.id, attempts: { gte: MAX_CODE_ATTEMPTS } },
+        data: { usedAt: now },
+      });
+      throw invalid;
+    }
+
+    return active;
+  }
+
+  private codeHash(type: CodeType, userId: number, code: string) {
+    return hashToken(`code:${type}:${userId}:${code}`);
+  }
+
+  private describeTtl(ttl: string) {
+    const seconds = durationToSeconds(ttl);
+
+    if (seconds % 86_400 === 0) return `${seconds / 86_400} gün`;
+    if (seconds % 3_600 === 0) return `${seconds / 3_600} saat`;
+    return `${Math.max(1, Math.round(seconds / 60))} dakika`;
   }
 
   private async createVerificationToken(

@@ -16,6 +16,10 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { ChatModule } from './modules/chat/chat.module';
 import { SearchModule } from './modules/search/search.module';
 import { SiteModule } from './modules/site/site.module';
+import { MailModule } from './modules/mail/mail.module';
+import { BlocksModule } from './modules/blocks/blocks.module';
+import { StoriesModule } from './modules/stories/stories.module';
+import { HighlightsModule } from './modules/highlights/highlights.module';
 
 @Module({
   imports: [
@@ -31,6 +35,7 @@ import { SiteModule } from './modules/site/site.module';
       ],
     }),
     PrismaModule,
+    MailModule,
     AuthModule,
     UsersModule,
     ProfilesModule,
@@ -43,6 +48,9 @@ import { SiteModule } from './modules/site/site.module';
     NotificationsModule,
     ChatModule,
     SearchModule,
+    BlocksModule,
+    StoriesModule,
+    HighlightsModule,
     SiteModule,
   ],
   providers: [

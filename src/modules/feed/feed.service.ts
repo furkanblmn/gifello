@@ -1,69 +1,31 @@
-import { Prisma } from '@prisma/client';
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../../database/prisma/prisma.service';
+import {
+  PostPresenterService,
+  type PostCard,
+} from '../posts/post-presenter.service';
+import { ViewerContextService } from '../users/viewer-context.service';
 
-export type FeedPostItem = Prisma.PostGetPayload<{
-  include: {
-    user: {
-      select: {
-        id: true;
-        username: true;
-        displayName: true;
-        avatarUrl: true;
-      };
-    };
-    mediaItems: true;
-  };
-}>;
+export type FeedPostItem = PostCard;
 
 @Injectable()
 export class FeedService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly presenter: PostPresenterService,
+    private readonly viewerContext: ViewerContextService,
+  ) {}
 
-  async getHomeFeed(userId: number): Promise<FeedPostItem[]> {
-    const follows = await this.prisma.follow.findMany({
-      where: {
-        followerUserId: userId,
-      },
-      select: {
-        followingUserId: true,
-      },
-    });
+  async getHomeFeed(
+    userId: number,
+    cursor?: number,
+    limit = 25,
+  ): Promise<FeedPostItem[]> {
+    const followingIds = await this.viewerContext.getFollowingIds(userId);
 
-    const authorIds = [
+    return this.presenter.findCards(
       userId,
-      ...follows.map((follow) => follow.followingUserId),
-    ];
-
-    return this.prisma.post.findMany({
-      where: {
-        userId: {
-          in: authorIds,
-        },
-        deletedAt: null,
-        publishedAt: {
-          not: null,
-        },
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            username: true,
-            displayName: true,
-            avatarUrl: true,
-          },
-        },
-        mediaItems: {
-          orderBy: {
-            sortOrder: 'asc',
-          },
-        },
-      },
-      orderBy: {
-        publishedAt: 'desc',
-      },
-      take: 25,
-    });
+      // VIDEO posts are served by the video tab (/v1/posts/videos).
+      { userId: { in: [userId, ...followingIds] }, type: { not: 'VIDEO' } },
+      { cursor, take: limit, orderBy: [{ id: 'desc' }] },
+    );
   }
 }

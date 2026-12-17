@@ -28,7 +28,7 @@ export class CreatePostMediaDto {
   @ApiProperty({
     example: 'https://cdn.example.com/posts/alice-2.jpg',
   })
-  @IsUrl()
+  @IsUrl({ require_tld: false })
   @MaxLength(2048)
   mediaUrl!: string;
 
@@ -36,7 +36,7 @@ export class CreatePostMediaDto {
     example: 'https://cdn.example.com/posts/alice-2-thumb.jpg',
   })
   @IsOptional()
-  @IsUrl()
+  @IsUrl({ require_tld: false })
   @MaxLength(2048)
   thumbnailUrl?: string;
 

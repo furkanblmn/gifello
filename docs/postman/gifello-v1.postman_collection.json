@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "bd58165e-5c17-4fcb-b7c2-bb53a4acb0ca",
     "name": "Gifello API v1",
-    "description": "Gifello backend Postman collection. All current v1 endpoints are grouped by module and ready to import. Downloads from the server use https://gifello.app when NODE_ENV=production; otherwise the collection defaults to http://localhost:3000. Postman environment variables override collection variables, so use an environment with the matching baseUrl (Gifello Local is for local development). Start with `Auth > Register` or `Auth > Login`; collection tests will automatically persist tokens and common IDs into environment variables.",
+    "description": "Gifello backend Postman collection. All current v1 endpoints are grouped by module and ready to import. Downloads from the server use https://gifello.app when NODE_ENV=production; otherwise the collection defaults to http://localhost:3000. Postman environment variables override collection variables, so use an environment with the matching baseUrl (Gifello Local is for local development). Start with `Auth > Register` or `Auth > Login`; collection tests will automatically persist tokens and common IDs into environment variables. Multipart uploads (Media > Upload Media, Profiles > Upload Avatar) need a file selected in the form-data body.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -23,7 +23,8 @@
         "exec": [
           "pm.request.headers.upsert({ key: 'Accept', value: 'application/json' });",
           "const method = pm.request.method.toUpperCase();",
-          "if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {",
+          "const mode = pm.request.body && pm.request.body.mode;",
+          "if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && mode !== 'formdata') {",
           "  pm.request.headers.upsert({ key: 'Content-Type', value: 'application/json' });",
           "}"
         ]
@@ -63,10 +64,11 @@
                   "const data = pm.response.json();",
                   "if (data.accessToken) pm.environment.set('accessToken', data.accessToken);",
                   "if (data.refreshToken) pm.environment.set('refreshToken', data.refreshToken);",
-                  "if (data.verificationToken) pm.environment.set('verificationToken', data.verificationToken);",
                   "if (data.user?.id) pm.environment.set('userId', String(data.user.id));",
                   "if (data.user?.username) pm.environment.set('profileUsername', data.user.username);",
-                  "if (data.session?.id) pm.environment.set('sessionId', String(data.session.id));"
+                  "if (data.session?.id) pm.environment.set('sessionId', String(data.session.id));",
+                  "if (data.verificationCode) pm.environment.set('verificationCode', data.verificationCode);",
+                  "if (data.user?.email) pm.environment.set('email', data.user.email);"
                 ]
               }
             }
@@ -197,7 +199,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const data = pm.response.json();",
-                  "if (data.verificationToken) pm.environment.set('verificationToken', data.verificationToken);"
+                  "if (data.verificationCode) pm.environment.set('verificationCode', data.verificationCode);"
                 ]
               }
             }
@@ -205,7 +207,7 @@
           "request": {
             "method": "POST",
             "url": "{{baseUrl}}/v1/auth/verify-email/request",
-            "description": "Creates a new email verification token for the current user. In non-production responses the token is exposed and saved to the environment."
+            "description": "E-mails a new 6-digit verification code. In non-production responses the code is also returned and saved to the environment."
           }
         },
         {
@@ -217,14 +219,41 @@
             "method": "POST",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"token\": \"{{verificationToken}}\"\n}"
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"token\": \"{{verificationCode}}\"\n}"
             },
             "url": "{{baseUrl}}/v1/auth/verify-email/confirm",
-            "description": "Confirms email verification using the token captured from register or verify-email/request."
+            "description": "Confirms the e-mail with the 6-digit code (email + token). A legacy long token is still accepted without email."
           }
         },
         {
           "name": "Password Reset Request",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.resetCode) pm.environment.set('resetCode', data.resetCode);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\"\n}"
+            },
+            "url": "{{baseUrl}}/v1/auth/password-reset/request",
+            "description": "E-mails a 6-digit reset code (SMTP). Always answers success to avoid account enumeration. In non-production the code is returned as resetCode."
+          }
+        },
+        {
+          "name": "Password Reset Verify",
           "event": [
             {
               "listen": "test",
@@ -242,12 +271,12 @@
               "type": "noauth"
             },
             "method": "POST",
+            "url": "{{baseUrl}}/v1/auth/password-reset/verify",
+            "description": "Checks the 6-digit code (max 5 wrong attempts) and returns a resetToken for the new-password step.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"alice@example.com\"\n}"
-            },
-            "url": "{{baseUrl}}/v1/auth/password-reset/request",
-            "description": "Requests a password reset token for an email. In non-production responses the token is saved to the environment."
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"code\": \"{{resetCode}}\"\n}"
+            }
           }
         },
         {
@@ -262,7 +291,7 @@
               "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"newPassword\": \"Password123!\"\n}"
             },
             "url": "{{baseUrl}}/v1/auth/password-reset/confirm",
-            "description": "Resets the password using the token saved from password-reset/request."
+            "description": "Sets the new password with the resetToken from Password Reset Verify. Alternatively send {\"email\", \"token\": \"<6-digit code>\", \"newPassword\"}."
           }
         }
       ]
@@ -289,12 +318,47 @@
         {
           "name": "Get Profile By Username",
           "request": {
-            "auth": {
-              "type": "noauth"
-            },
             "method": "GET",
             "url": "{{baseUrl}}/v1/profiles/{{profileUsername}}",
             "description": "Fetches a profile by username."
+          }
+        },
+        {
+          "name": "Get My Profile",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/profiles/me",
+            "description": "Current user profile with counts and latest posts."
+          }
+        },
+        {
+          "name": "Update My Profile",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/v1/profiles/me",
+            "description": "Updates displayName, bio, avatarUrl or isPrivate.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Alice Doe\",\n  \"bio\": \"Kahve ve kod.\",\n  \"isPrivate\": false\n}"
+            }
+          }
+        },
+        {
+          "name": "Upload Avatar",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/profiles/me/avatar",
+            "description": "Uploads a new profile photo (image) and returns the updated profile.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
           }
         }
       ]
@@ -305,31 +369,43 @@
         {
           "name": "List Posts",
           "request": {
-            "auth": {
-              "type": "noauth"
-            },
             "method": "POST",
             "body": {
               "mode": "raw",
               "raw": "{}"
             },
             "url": "{{baseUrl}}/v1/posts",
-            "description": "Returns the current list of posts. Optional filters are sent in the payload."
+            "description": "Returns the current list of posts. Optional filters are sent in the payload. Token optional: with a token isLiked/isSaved/isFollowing are filled and blocked users are hidden."
           }
         },
         {
           "name": "List Gossip Cauldron Posts",
           "request": {
-            "auth": {
-              "type": "noauth"
-            },
             "method": "POST",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"type\": \"GOSSIP_CAULDRON\"\n}"
             },
             "url": "{{baseUrl}}/v1/posts",
-            "description": "Returns text-only gossip cauldron posts using filter payload."
+            "description": "Returns text-only gossip cauldron posts using filter payload. Token optional: with a token isLiked/isSaved/isFollowing are filled and blocked users are hidden."
+          }
+        },
+        {
+          "name": "List Gossip Cauldron Posts (GET)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/posts/gossip-cauldron",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "posts",
+                "gossip-cauldron"
+              ]
+            },
+            "description": "Returns text-only gossip cauldron posts without a filter body. Token optional: with a token isLiked/isSaved/isFollowing are filled and blocked users are hidden."
           }
         },
         {
@@ -359,12 +435,105 @@
         {
           "name": "Get Post By ID",
           "request": {
-            "auth": {
-              "type": "noauth"
-            },
             "method": "GET",
             "url": "{{baseUrl}}/v1/posts/{{postId}}",
-            "description": "Fetches a single post by numeric ID."
+            "description": "Fetches a single post by numeric ID. Token optional: with a token isLiked/isSaved/isFollowing are filled and blocked users are hidden."
+          }
+        },
+        {
+          "name": "Create Video Post",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.id) pm.environment.set('postId', String(data.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/posts/create",
+            "description": "Publishes a post to the Video tab (exactly one VIDEO media item). Upload the file with Media > Upload Media (purpose=VIDEO) first.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"VIDEO\",\n  \"caption\": \"Gün batımı #yaz\",\n  \"tags\": [\n    \"yaz\",\n    \"deniz\"\n  ],\n  \"musicTitle\": \"Summer Vibes\",\n  \"musicSource\": \"Original audio\",\n  \"mediaItems\": [\n    {\n      \"mediaType\": \"VIDEO\",\n      \"storageKey\": \"{{storageKey}}\",\n      \"mediaUrl\": \"{{mediaUrl}}\",\n      \"mimeType\": \"video/mp4\",\n      \"durationMs\": 15000\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "List Videos",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/posts/videos?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "posts",
+                "videos"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Video tab feed, newest first. Pass the last id as cursor."
+          }
+        },
+        {
+          "name": "Register Post View",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/posts/{{postId}}/view",
+            "description": "Counts one view (video tab). Returns viewCount."
+          }
+        },
+        {
+          "name": "Save Post",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/posts/{{postId}}/save",
+            "description": "Saves the post for the current user."
+          }
+        },
+        {
+          "name": "Unsave Post",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/v1/posts/{{postId}}/save",
+            "description": "Removes the post from saved posts."
+          }
+        },
+        {
+          "name": "List Saved Posts",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/posts/saved?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "posts",
+                "saved"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Posts saved by the current user, most recently saved first."
           }
         }
       ]
@@ -375,12 +544,41 @@
         {
           "name": "List Comments By Post",
           "request": {
-            "auth": {
-              "type": "noauth"
-            },
             "method": "GET",
             "url": "{{baseUrl}}/v1/comments/post/{{postId}}",
             "description": "Lists comments for a post."
+          }
+        },
+        {
+          "name": "Create Comment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.id) pm.environment.set('commentId', String(data.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/comments/post/{{postId}}",
+            "description": "Writes a comment. Add parentCommentId to reply.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Harika olmuş!\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete Comment",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/v1/comments/{{commentId}}",
+            "description": "Deletes a comment (author or post owner)."
           }
         }
       ]
@@ -391,9 +589,6 @@
         {
           "name": "List Post Likes",
           "request": {
-            "auth": {
-              "type": "noauth"
-            },
             "method": "GET",
             "url": "{{baseUrl}}/v1/likes/posts/{{postId}}",
             "description": "Lists users/records that liked a post."
@@ -402,12 +597,41 @@
         {
           "name": "List Comment Likes",
           "request": {
-            "auth": {
-              "type": "noauth"
-            },
             "method": "GET",
             "url": "{{baseUrl}}/v1/likes/comments/{{commentId}}",
             "description": "Lists users/records that liked a comment."
+          }
+        },
+        {
+          "name": "Like Post",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/likes/posts/{{postId}}",
+            "description": "Likes a post. Returns isLiked and likeCount."
+          }
+        },
+        {
+          "name": "Unlike Post",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/v1/likes/posts/{{postId}}",
+            "description": "Removes the like from a post."
+          }
+        },
+        {
+          "name": "Like Comment",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/likes/comments/{{commentId}}",
+            "description": "Likes a comment."
+          }
+        },
+        {
+          "name": "Unlike Comment",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/v1/likes/comments/{{commentId}}",
+            "description": "Removes the like from a comment."
           }
         }
       ]
@@ -425,6 +649,48 @@
             "url": "{{baseUrl}}/v1/media/posts/{{postId}}",
             "description": "Lists media entries attached to a post."
           }
+        },
+        {
+          "name": "Upload Media",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.mediaUrl) pm.environment.set('mediaUrl', data.mediaUrl);",
+                  "if (data.storageKey) pm.environment.set('storageKey', data.storageKey);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/media/upload",
+            "description": "Uploads a photo/video/voice/chat file (multipart). purpose: POST | VIDEO | STORY | AVATAR | CHAT. Returns mediaUrl, thumbnailUrl, mediaType, mimeType.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "thumbnail",
+                  "type": "file",
+                  "src": [],
+                  "disabled": true
+                },
+                {
+                  "key": "purpose",
+                  "value": "POST",
+                  "type": "text"
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -434,9 +700,6 @@
         {
           "name": "List Followers",
           "request": {
-            "auth": {
-              "type": "noauth"
-            },
             "method": "GET",
             "url": "{{baseUrl}}/v1/follows/{{userId}}/followers",
             "description": "Lists followers for a user."
@@ -445,9 +708,6 @@
         {
           "name": "List Following",
           "request": {
-            "auth": {
-              "type": "noauth"
-            },
             "method": "GET",
             "url": "{{baseUrl}}/v1/follows/{{userId}}/following",
             "description": "Lists accounts the user is following."
@@ -459,6 +719,66 @@
             "method": "GET",
             "url": "{{baseUrl}}/v1/follows/requests/received",
             "description": "Lists follow requests received by the authenticated user."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (Array.isArray(data) && data[0]) pm.environment.set('followRequestId', String(data[0].id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Follow User",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/follows/{{targetUserId}}",
+            "description": "Follows a user. Private accounts get a follow request (status REQUESTED)."
+          }
+        },
+        {
+          "name": "Unfollow User",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/v1/follows/{{targetUserId}}",
+            "description": "Unfollows or cancels a pending request."
+          }
+        },
+        {
+          "name": "Approve Follow Request",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/follows/requests/{{followRequestId}}/approve",
+            "description": "Approves a received follow request."
+          }
+        },
+        {
+          "name": "Reject Follow Request",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/follows/requests/{{followRequestId}}/reject",
+            "description": "Rejects a received follow request."
+          }
+        },
+        {
+          "name": "Reject All Follow Requests",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/v1/follows/requests/received",
+            "description": "Rejects every pending request (\"hepsini sil\")."
+          }
+        },
+        {
+          "name": "Remove Follower",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/v1/follows/followers/{{targetUserId}}",
+            "description": "Removes a user from my followers."
           }
         }
       ]
@@ -471,7 +791,7 @@
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/v1/feed",
-            "description": "Returns the authenticated user's home feed."
+            "description": "Home feed (own + followed accounts) with isLiked/isSaved/isFollowing. Pass the last post id as cursor for the next page."
           }
         }
       ]
@@ -482,16 +802,13 @@
         {
           "name": "Search",
           "request": {
-            "auth": {
-              "type": "noauth"
-            },
             "method": "POST",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"text\": \"{{searchQuery}}\"\n}"
+              "raw": "{\n  \"text\": \"{{searchQuery}}\",\n  \"type\": \"ALL\",\n  \"limit\": 10\n}"
             },
             "url": "{{baseUrl}}/v1/search",
-            "description": "Search endpoint for users/content using a request payload."
+            "description": "Searches users, hashtags and posts. \"@name\" = users only, \"#tag\" = tags and tagged posts. Token optional (blocked users hidden, isFollowing filled)."
           }
         }
       ]
@@ -514,6 +831,54 @@
             "url": "{{baseUrl}}/v1/notifications/{{notificationId}}/read",
             "description": "Marks one notification as read."
           }
+        },
+        {
+          "name": "Unread Notification Count",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/notifications/unread-count",
+            "description": "Badge count of unread notifications."
+          }
+        },
+        {
+          "name": "Mark All Notifications As Read",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/notifications/read-all",
+            "description": "Marks every notification as read."
+          }
+        },
+        {
+          "name": "Delete Notification",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/v1/notifications/{{notificationId}}",
+            "description": "Deletes one notification."
+          }
+        },
+        {
+          "name": "Register Push Device",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/notifications/devices",
+            "description": "Registers this phone for push. platform IOS = APNs device token, ANDROID = FCM registration token.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"platform\": \"IOS\",\n  \"token\": \"{{deviceToken}}\",\n  \"deviceId\": \"postman-device-1\",\n  \"appVersion\": \"1.0.0\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Unregister Push Device",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/notifications/devices/unregister",
+            "description": "Stops push for this phone (call on logout).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{deviceToken}}\"\n}"
+            }
+          }
         }
       ]
     },
@@ -534,6 +899,282 @@
             "method": "GET",
             "url": "{{baseUrl}}/v1/chat/conversations/{{conversationId}}/messages",
             "description": "Lists messages for a conversation the authenticated user participates in."
+          }
+        },
+        {
+          "name": "Open Direct Conversation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.conversationId) pm.environment.set('conversationId', String(data.conversationId));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/chat/conversations",
+            "description": "Opens or returns the 1:1 chat with a user.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{targetUserId}}\n}"
+            }
+          }
+        },
+        {
+          "name": "Send Text Message",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/chat/conversations/{{conversationId}}/messages",
+            "description": "Sends a text message.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"TEXT\",\n  \"text\": \"Selam!\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Send Photo Message",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/chat/conversations/{{conversationId}}/messages",
+            "description": "Sends a photo (upload with purpose=CHAT first). VIDEO works the same way.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"IMAGE\",\n  \"mediaUrl\": \"{{mediaUrl}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Send Voice Message",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/chat/conversations/{{conversationId}}/messages",
+            "description": "Sends a voice note (AUDIO).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"AUDIO\",\n  \"mediaUrl\": \"{{mediaUrl}}\",\n  \"durationMs\": 8200\n}"
+            }
+          }
+        },
+        {
+          "name": "Send File Message",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/chat/conversations/{{conversationId}}/messages",
+            "description": "Sends a document.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"FILE\",\n  \"mediaUrl\": \"{{mediaUrl}}\",\n  \"fileName\": \"teklif.pdf\",\n  \"mimeType\": \"application/pdf\",\n  \"fileSizeBytes\": 482133\n}"
+            }
+          }
+        },
+        {
+          "name": "Send Location Message",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/chat/conversations/{{conversationId}}/messages",
+            "description": "Sends a location.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"LOCATION\",\n  \"latitude\": 41.0082,\n  \"longitude\": 28.9784,\n  \"locationLabel\": \"Sultanahmet\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Mark Conversation As Read",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/chat/conversations/{{conversationId}}/read",
+            "description": "Marks all messages as read (isSeen for the sender)."
+          }
+        },
+        {
+          "name": "Share To Chat",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/chat/share",
+            "description": "Shares a story, post or video with users (1:1 chats are created when needed).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sharedType\": \"POST\",\n  \"sharedId\": {{postId}},\n  \"userIds\": [\n    {{targetUserId}}\n  ],\n  \"caption\": \"Buna bak!\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Blocks",
+      "item": [
+        {
+          "name": "List Blocked Users",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/blocks",
+            "description": "Users blocked by the current user."
+          }
+        },
+        {
+          "name": "Block User",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/blocks/{{targetUserId}}",
+            "description": "Blocks a user (removes follows both ways)."
+          }
+        },
+        {
+          "name": "Unblock User",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/v1/blocks/{{targetUserId}}",
+            "description": "Unblocks a user."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Stories",
+      "item": [
+        {
+          "name": "Create Story",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.id) pm.environment.set('storyId', String(data.id));",
+                  "if (data.slides?.[0]) pm.environment.set('storySlideId', String(data.slides[0].id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/stories",
+            "description": "Publishes a story (1-20 slides) visible for 24 hours.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slides\": [\n    {\n      \"mediaUrl\": \"{{mediaUrl}}\",\n      \"isPhoto\": true,\n      \"texts\": [\n        {\n          \"text\": \"Günaydın!\",\n          \"color\": \"#FFFFFF\",\n          \"xNorm\": 0.5,\n          \"yNorm\": 0.3,\n          \"scale\": 1,\n          \"rotation\": 0\n        }\n      ],\n      \"stickers\": [],\n      \"songTitle\": \"Summer Vibes\",\n      \"songPreviewUrl\": \"https://cdn.example.com/preview.m4a\",\n      \"songStartMs\": 12000,\n      \"songEndMs\": 27000\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Story Feed",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/stories/feed",
+            "description": "Story rings for Home grouped by user."
+          }
+        },
+        {
+          "name": "My Story Archive",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/stories/me/archive",
+            "description": "Own stories including expired ones."
+          }
+        },
+        {
+          "name": "List User Stories",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/stories/users/{{targetUserId}}",
+            "description": "A user's active stories."
+          }
+        },
+        {
+          "name": "Mark Story Viewed",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/stories/{{storyId}}/view",
+            "description": "Marks a story as seen."
+          }
+        },
+        {
+          "name": "List Story Viewers",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/stories/{{storyId}}/viewers",
+            "description": "Who viewed my story."
+          }
+        },
+        {
+          "name": "Delete Story",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/v1/stories/{{storyId}}",
+            "description": "Deletes my story."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Highlights",
+      "item": [
+        {
+          "name": "Create Highlight",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.id) pm.environment.set('highlightId', String(data.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/highlights",
+            "description": "Creates a highlight from story slides (or slides payload).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Tatil\",\n  \"storySlideIds\": [\n    {{storySlideId}}\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "List User Highlights",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/highlights/users/{{userId}}",
+            "description": "A user's highlights."
+          }
+        },
+        {
+          "name": "Get Highlight",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/highlights/{{highlightId}}",
+            "description": "One highlight with slides."
+          }
+        },
+        {
+          "name": "Update Highlight",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/v1/highlights/{{highlightId}}",
+            "description": "Rename, change cover, replace/append/remove slides.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Yaz 2026\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete Highlight",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/v1/highlights/{{highlightId}}",
+            "description": "Deletes a highlight."
           }
         }
       ]

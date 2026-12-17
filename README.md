@@ -46,14 +46,52 @@ $ npm run start:prod
 
 ## API documentation
 
-Swagger UI is available at `/docs` by default after the app starts.
+- **Swagger UI:** `http://localhost:3000/api/docs` (path set by `SWAGGER_PATH`). Every `/v1` endpoint documents its request body and its response schema.
+- **OpenAPI JSON:** `http://localhost:3000/api/docs-json`, for client code generators.
+- **Docs login:** when `DOCS_AUTH_ENABLED` is not `false`, the docs ask for HTTP Basic auth with `DOCS_USERNAME` / `DOCS_PASSWORD`.
+- **Postman:** `docs/postman/gifello-v1.postman_collection.json` with the `docs/postman/gifello-local.postman_environment.json` environment. The collection can also be downloaded from `/postman/gifello-v1.postman_collection.json`. Login/register requests store `accessToken` and `refreshToken` in the environment automatically.
 
-```bash
-# default local URL
-http://localhost:3000/docs
-```
+All endpoints are versioned under `/v1`. Endpoints marked "Token optional" work anonymously, but an invalid or expired token is answered with `401`, so refresh it instead of sending a stale one.
 
-You can change the path with `SWAGGER_PATH`.
+## Configuration
+
+Copy `.env.example` to `.env`. Besides the database and JWT values:
+
+### Media uploads
+
+| Variable | Purpose |
+| --- | --- |
+| `PUBLIC_BASE_URL` | Public origin used to build media URLs (e.g. `https://api.gifello.app`). **Required in production.** |
+| `STORAGE_DRIVER` | `local` (server disk). S3 can be added later as another driver behind `STORAGE_DRIVER`. |
+| `UPLOADS_DIR` | Folder for uploaded files (default `uploads`, git-ignored). Served at `/uploads/...`. |
+| `MEDIA_MAX_FILE_MB` | Upload size limit per file (default 100). |
+
+Upload with `POST /v1/media/upload` (multipart: `file`, optional `thumbnail`, `purpose` = `POST`, `VIDEO`, `STORY`, `AVATAR` or `CHAT`). Then send the returned `mediaUrl` / `storageKey` when creating posts, stories or chat messages.
+
+### E-mail (verification and password reset codes)
+
+Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM`. Without `SMTP_HOST` no mail is sent; the code is printed to the server log in development.
+
+Password reset flow:
+
+1. `POST /v1/auth/password-reset/request` with `{ "email": "..." }`. A 6-digit code is e-mailed.
+2. `POST /v1/auth/password-reset/verify` with `{ "email": "...", "code": "123456" }` returns a `resetToken`.
+3. `POST /v1/auth/password-reset/confirm` with `{ "token": "<resetToken>", "newPassword": "..." }`.
+
+Limits: each code allows 5 tries, and at most 5 codes are sent per account per hour.
+
+> In development (`NODE_ENV` other than `production`) responses also contain `verificationCode` / `resetCode`. **Always run production with `NODE_ENV=production`.**
+
+### Push notifications
+
+The app registers its device token with `POST /v1/notifications/devices` (`platform`: `IOS` or `ANDROID`) after login, and removes it with `POST /v1/notifications/devices/unregister` on logout. Tokens are also removed by logout-all and password reset.
+
+| Platform | Variables |
+| --- | --- |
+| iOS (APNs, token auth `.p8`) | `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_PRIVATE_KEY` (key contents, `\n` allowed), `APNS_PRODUCTION` (`true` for App Store/TestFlight builds) |
+| Android (FCM HTTP v1, service account) | `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY` |
+
+A platform whose variables are empty is skipped with a warning at startup.
 
 ## Run tests
 
